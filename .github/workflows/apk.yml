@@ -1,0 +1,44 @@
+name: apk
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "tag релиза"
+        default: "aim-1"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Patch
+        run: python3 tools/apply_aim.py
+      - name: SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1"
+      - name: Build
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Collect
+        run: |
+          mkdir -p out
+          find . -name "*.apk" -exec cp {} out/ \;
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out/*.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: DDNet aim ${{ inputs.tag }}
+          files: out/*.apk
+          token: ${{ secrets.GITHUB_TOKEN }}
